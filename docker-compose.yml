@@ -1,0 +1,19 @@
+services:
+  analytics-mysql:
+    image: mysql:8.0
+    container_name: ecommerce-analytics-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ecommerce_analytics
+      TZ: Asia/Shanghai
+    ports:
+      - "3307:3306"
+    volumes:
+      - analytics-mysql-data:/var/lib/mysql
+      - ./sql/result_tables.sql:/docker-entrypoint-initdb.d/01-result-tables.sql:ro
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+
+volumes:
+  analytics-mysql-data:

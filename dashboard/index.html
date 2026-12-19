@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电商用户行为分析看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <style>
+        body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: "Microsoft YaHei", sans-serif; }
+        header { padding: 22px 30px; background: linear-gradient(90deg,#1e3a8a,#0f172a); }
+        h1 { margin: 0; font-size: 24px; }
+        header p { margin: 8px 0 0; color: #94a3b8; font-size: 13px; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; padding: 22px; }
+        .card { background: #111c33; border: 1px solid #24324f; border-radius: 14px; padding: 16px; }
+        .card h2 { margin: 0 0 12px; font-size: 16px; color: #bfdbfe; }
+        .chart { width: 100%; height: 340px; }
+        .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4,1fr); gap: 18px; }
+        .kpi { background: #111c33; border: 1px solid #24324f; border-radius: 14px; padding: 20px; }
+        .kpi .label { color: #94a3b8; font-size: 13px; }
+        .kpi .value { margin-top: 10px; font-size: 28px; font-weight: 700; color: #60a5fa; }
+        @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2,1fr); } }
+    </style>
+</head>
+<body>
+<header>
+    <h1>电商用户行为分析与可视化看板</h1>
+    <p>Spark 离线计算 · GMV / 转化漏斗 / 热门商品 / 用户留存 · 当前页面为静态演示数据</p>
+</header>
+
+<div class="grid">
+    <div class="kpis">
+        <div class="kpi"><div class="label">近 14 日 GMV</div><div class="value" id="kpiGmv">-</div></div>
+        <div class="kpi"><div class="label">支付订单数</div><div class="value" id="kpiOrders">-</div></div>
+        <div class="kpi"><div class="label">整体购买转化率</div><div class="value" id="kpiRate">-</div></div>
+        <div class="kpi"><div class="label">平均次日留存</div><div class="value" id="kpiRetention">-</div></div>
+    </div>
+
+    <div class="card"><h2>每日 GMV 与订单量</h2><div id="gmvChart" class="chart"></div></div>
+    <div class="card"><h2>用户行为转化漏斗</h2><div id="funnelChart" class="chart"></div></div>
+    <div class="card"><h2>热门商品浏览量 TOP8</h2><div id="hotChart" class="chart"></div></div>
+    <div class="card"><h2>新增用户留存趋势</h2><div id="retentionChart" class="chart"></div></div>
+</div>
+
+<script src="./data.js"></script>
+<script>
+const data = window.DASHBOARD_DATA;
+const axisStyle = { axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: '#334155' } } };
+
+const totalGmv = data.dailyGmv.reduce((s, x) => s + x.gmv, 0);
+const totalOrders = data.dailyGmv.reduce((s, x) => s + x.orders, 0);
+const pv = data.funnel.find(x => x.name.includes('浏览')).value;
+const buy = data.funnel.find(x => x.name === '购买').value;
+const avgD1 = data.retention.reduce((s, x) => s + x.d1, 0) / data.retention.length;
+
+document.getElementById('kpiGmv').textContent = '¥' + totalGmv.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+document.getElementById('kpiOrders').textContent = totalOrders.toLocaleString();
+document.getElementById('kpiRate').textContent = (buy / pv * 100).toFixed(2) + '%';
+document.getElementById('kpiRetention').textContent = (avgD1 * 100).toFixed(1) + '%';
+
+echarts.init(document.getElementById('gmvChart')).setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['GMV', '订单量'], textStyle: { color: '#cbd5e1' } },
+    xAxis: { type: 'category', data: data.dailyGmv.map(x => x.date.slice(5)), ...axisStyle },
+    yAxis: [
+        { type: 'value', name: 'GMV', ...axisStyle },
+        { type: 'value', name: '订单', ...axisStyle }
+    ],
+    series: [
+        { name: 'GMV', type: 'bar', data: data.dailyGmv.map(x => x.gmv), itemStyle: { color: '#3b82f6' } },
+        { name: '订单量', type: 'line', yAxisIndex: 1, smooth: true, data: data.dailyGmv.map(x => x.orders), itemStyle: { color: '#22c55e' } }
+    ]
+});
+
+echarts.init(document.getElementById('funnelChart')).setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}' },
+    series: [{
+        type: 'funnel', left: '10%', width: '80%',
+        label: { color: '#e2e8f0' },
+        data: data.funnel
+    }]
+});
+
+echarts.init(document.getElementById('hotChart')).setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 60, right: 20, top: 20, bottom: 40 },
+    xAxis: { type: 'category', data: data.hotItems.map(x => '商品' + x.itemId), ...axisStyle },
+    yAxis: { type: 'value', ...axisStyle },
+    series: [{ type: 'bar', data: data.hotItems.map(x => x.pv), itemStyle: { color: '#8b5cf6' } }]
+});
+
+echarts.init(document.getElementById('retentionChart')).setOption({
+    tooltip: { trigger: 'axis', valueFormatter: v => (v * 100).toFixed(1) + '%' },
+    legend: { data: ['次日留存', '7日留存'], textStyle: { color: '#cbd5e1' } },
+    xAxis: { type: 'category', data: data.retention.map(x => x.date.slice(5)), ...axisStyle },
+    yAxis: { type: 'value', axisLabel: { color: '#94a3b8', formatter: v => v * 100 + '%' } },
+    series: [
+        { name: '次日留存', type: 'line', smooth: true, data: data.retention.map(x => x.d1), itemStyle: { color: '#06b6d4' } },
+        { name: '7日留存', type: 'line', smooth: true, data: data.retention.map(x => x.d7), itemStyle: { color: '#f59e0b' } }
+    ]
+});
+
+window.addEventListener('resize', () => {
+    document.querySelectorAll('.chart').forEach(el => echarts.getInstanceByDom(el)?.resize());
+});
+</script>
+</body>
+</html>
